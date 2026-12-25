@@ -25,6 +25,8 @@
                     Value="15" />
             <Setter Property="FontWeight"
                     Value="Normal" />
+            <Setter Property="Foreground"
+                    Value="{DynamicResource TextFillColorPrimaryBrush}" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="TabItem">
@@ -37,7 +39,7 @@
                                 CornerRadius="10">
                             <Grid>
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="4" />
+                                    <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
                                 <Border x:Name="SelectionIndicator"
@@ -58,19 +60,19 @@
                                      Value="True">
                                 <Setter TargetName="TabBorder"
                                         Property="Background"
-                                        Value="#F4F4F4" />
+                                        Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
                             </Trigger>
                             <Trigger Property="IsSelected"
                                      Value="True">
                                 <Setter TargetName="TabBorder"
                                         Property="Background"
-                                        Value="#FFFFFF" />
+                                        Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
                                 <Setter TargetName="TabBorder"
                                         Property="BorderBrush"
-                                        Value="#E0E0E0" />
+                                        Value="{DynamicResource ControlStrokeColorDefaultBrush}" />
                                 <Setter TargetName="SelectionIndicator"
                                         Property="Background"
-                                        Value="#0F6CBD" />
+                                        Value="{DynamicResource AccentFillColorDefaultBrush}" />
                             </Trigger>
                             <Trigger Property="IsEnabled"
                                      Value="False">
@@ -86,6 +88,8 @@
 
         <Style x:Key="SidebarTabControlStyle"
                TargetType="TabControl">
+            <Setter Property="Foreground"
+                    Value="{DynamicResource TextFillColorPrimaryBrush}" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="TabControl">
@@ -99,8 +103,8 @@
                             <Border Grid.Column="0"
                                     Margin="0,0,6,0"
                                     Padding="10"
-                                    Background="#F7F7F7"
-                                    BorderBrush="#E6E6E6"
+                                    Background="{DynamicResource CardBackgroundFillColorSecondaryBrush}"
+                                    BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
                                     BorderThickness="1"
                                     CornerRadius="16">
                                 <Grid>
@@ -122,21 +126,12 @@
                                     <Border Grid.Row="2"
                                             Margin="4,12,4,4"
                                             Padding="16"
-                                            Background="#FFFFFF"
-                                            BorderBrush="#E2E2E2"
+                                            Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                                            BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
                                             BorderThickness="1"
                                             CornerRadius="12">
                                         <StackPanel>
-                                            <TextBlock FontSize="15"
-                                                       FontWeight="Normal"
-                                                       Text="{Binding Source={x:Static services:LocalizationService.Instance}, Path=[Sidebar.QuickView]}" />
-                                            <TextBlock Margin="0,4,0,0"
-                                                       FontSize="12"
-                                                       Opacity="0.68"
-                                                       Text="{Binding Source={x:Static services:LocalizationService.Instance}, Path=[Overview.CurrentSetup]}" />
-                                            <Separator Margin="0,12,0,8" />
-
-                                            <StackPanel Margin="0,4,0,0">
+                                            <StackPanel>
                                                 <TextBlock FontSize="12"
                                                            Opacity="0.68"
                                                            Text="{Binding Source={x:Static services:LocalizationService.Instance}, Path=[Operation.MonitorState]}" />
@@ -480,9 +475,22 @@
                                 </ComboBox>
 
                                 <TextBlock Margin="0,12,0,0"
-                                           Foreground="{Binding ResolutionAvailabilityBrush}"
                                            Text="{Binding ResolutionAvailabilityText}"
-                                           TextWrapping="Wrap" />
+                                           TextWrapping="Wrap">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Foreground"
+                                                    Value="{DynamicResource SystemFillColorCautionBrush}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsTargetResolutionSupported}"
+                                                             Value="True">
+                                                    <Setter Property="Foreground"
+                                                            Value="{DynamicResource SystemFillColorSuccessBrush}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
                             </StackPanel>
                         </GroupBox>
 

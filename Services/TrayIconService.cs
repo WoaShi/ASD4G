@@ -8,10 +8,21 @@ using System.Windows.Media.Imaging;
 using Microsoft.Win32;
 using Application = System.Windows.Application;
 using DrawingBitmap = System.Drawing.Bitmap;
+using DrawingColor = System.Drawing.Color;
+using DrawingPadding = System.Windows.Forms.Padding;
+using DrawingPen = System.Drawing.Pen;
+using DrawingRectangle = System.Drawing.Rectangle;
+using DrawingSolidBrush = System.Drawing.SolidBrush;
 using FormsContextMenuStrip = System.Windows.Forms.ContextMenuStrip;
 using FormsNotifyIcon = System.Windows.Forms.NotifyIcon;
+using FormsProfessionalColorTable = System.Windows.Forms.ProfessionalColorTable;
+using FormsToolStripItemRenderEventArgs = System.Windows.Forms.ToolStripItemRenderEventArgs;
+using FormsToolStripItemTextRenderEventArgs = System.Windows.Forms.ToolStripItemTextRenderEventArgs;
 using FormsToolStripMenuItem = System.Windows.Forms.ToolStripMenuItem;
+using FormsToolStripProfessionalRenderer = System.Windows.Forms.ToolStripProfessionalRenderer;
+using FormsToolStripRenderEventArgs = System.Windows.Forms.ToolStripRenderEventArgs;
 using FormsToolStripSeparator = System.Windows.Forms.ToolStripSeparator;
+using FormsToolStripSeparatorRenderEventArgs = System.Windows.Forms.ToolStripSeparatorRenderEventArgs;
 using ImageSource = System.Windows.Media.ImageSource;
 
 namespace ASD4G.Services;
@@ -24,9 +35,11 @@ public sealed class TrayIconService : IDisposable
     private const string SystemUsesLightThemeValueName = "SystemUsesLightTheme";
 
     private readonly LocalizationService _localizationService;
+    private readonly FormsContextMenuStrip _contextMenu;
     private readonly FormsNotifyIcon _notifyIcon;
     private readonly FormsToolStripMenuItem _showMenuItem;
     private readonly FormsToolStripMenuItem _exitMenuItem;
+    private readonly FormsToolStripSeparator _separatorItem;
     private readonly Icon _darkIcon;
     private readonly Icon _lightIcon;
     private readonly ImageSource _darkWindowIcon;
@@ -42,20 +55,32 @@ public sealed class TrayIconService : IDisposable
         _darkWindowIcon = CreateImageSource(_darkIcon);
         _lightWindowIcon = CreateImageSource(_lightIcon);
 
-        _showMenuItem = new FormsToolStripMenuItem();
+        _showMenuItem = new FormsToolStripMenuItem
+        {
+            Padding = new DrawingPadding(6, 4, 12, 4)
+        };
         _showMenuItem.Click += (_, _) => ShowRequested?.Invoke(this, EventArgs.Empty);
 
-        _exitMenuItem = new FormsToolStripMenuItem();
+        _exitMenuItem = new FormsToolStripMenuItem
+        {
+            Padding = new DrawingPadding(6, 4, 12, 4)
+        };
         _exitMenuItem.Click += (_, _) => ExitRequested?.Invoke(this, EventArgs.Empty);
 
-        var menu = new FormsContextMenuStrip();
-        menu.Items.Add(_showMenuItem);
-        menu.Items.Add(new FormsToolStripSeparator());
-        menu.Items.Add(_exitMenuItem);
+        _separatorItem = new FormsToolStripSeparator();
+
+        _contextMenu = new FormsContextMenuStrip
+        {
+            ShowImageMargin = false,
+            Padding = new DrawingPadding(4)
+        };
+        _contextMenu.Items.Add(_showMenuItem);
+        _contextMenu.Items.Add(_separatorItem);
+        _contextMenu.Items.Add(_exitMenuItem);
 
         _notifyIcon = new FormsNotifyIcon
         {
-            ContextMenuStrip = menu,
+            ContextMenuStrip = _contextMenu,
             Visible = true
         };
         _notifyIcon.DoubleClick += (_, _) => ShowRequested?.Invoke(this, EventArgs.Empty);
@@ -87,6 +112,7 @@ public sealed class TrayIconService : IDisposable
         SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
         _notifyIcon.Visible = false;
         _notifyIcon.Dispose();
+        _contextMenu.Dispose();
         _darkIcon.Dispose();
         _lightIcon.Dispose();
     }
@@ -124,7 +150,19 @@ public sealed class TrayIconService : IDisposable
 
         _usingDarkIcon = shouldUseDarkIcon;
         _notifyIcon.Icon = _usingDarkIcon ? _darkIcon : _lightIcon;
+        ApplyContextMenuTheme(isDarkTheme: !shouldUseDarkIcon);
         IconThemeChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void ApplyContextMenuTheme(bool isDarkTheme)
+    {
+        var palette = isDarkTheme ? TrayMenuPalette.Dark : TrayMenuPalette.Light;
+        _contextMenu.Renderer = new TrayMenuRenderer(palette);
+        _contextMenu.BackColor = palette.Background;
+        _contextMenu.ForeColor = palette.Text;
+        _showMenuItem.ForeColor = palette.Text;
+        _exitMenuItem.ForeColor = palette.Text;
+        _contextMenu.Invalidate();
     }
 
     private static bool IsLightTaskbar()
@@ -206,4 +244,76 @@ public sealed class TrayIconService : IDisposable
     [DllImport("user32.dll", CharSet = CharSet.Auto)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool DestroyIcon(IntPtr handle);
+
+    private sealed record TrayMenuPalette(
+        DrawingColor Background,
+        DrawingColor Border,
+        DrawingColor Hover,
+        DrawingColor Separator,
+        DrawingColor Text)
+    {
+        public static TrayMenuPalette Light { get; } = new(
+            Background: DrawingColor.FromArgb(249, 249, 249),
+            Border: DrawingColor.FromArgb(224, 224, 224),
+            Hover: DrawingColor.FromArgb(236, 236, 236),
+            Separator: DrawingColor.FromArgb(229, 229, 229),
+            Text: DrawingColor.FromArgb(26, 26, 26));
+
+        public static TrayMenuPalette Dark { get; } = new(
+            Background: DrawingColor.FromArgb(44, 44, 44),
+            Border: DrawingColor.FromArgb(69, 69, 69),
+            Hover: DrawingColor.FromArgb(62, 62, 62),
+            Separator: DrawingColor.FromArgb(66, 66, 66),
+            Text: DrawingColor.FromArgb(255, 255, 255));
+    }
+
+    private sealed class TrayMenuColorTable(TrayMenuPalette palette) : FormsProfessionalColorTable
+    {
+        public override DrawingColor ToolStripDropDownBackground => palette.Background;
+
+        public override DrawingColor MenuBorder => palette.Border;
+
+        public override DrawingColor MenuItemBorder => DrawingColor.Transparent;
+
+        public override DrawingColor MenuItemSelected => palette.Hover;
+
+        public override DrawingColor MenuItemSelectedGradientBegin => palette.Hover;
+
+        public override DrawingColor MenuItemSelectedGradientEnd => palette.Hover;
+
+        public override DrawingColor SeparatorDark => palette.Separator;
+
+        public override DrawingColor SeparatorLight => palette.Separator;
+    }
+
+    private sealed class TrayMenuRenderer(TrayMenuPalette palette)
+        : FormsToolStripProfessionalRenderer(new TrayMenuColorTable(palette))
+    {
+        protected override void OnRenderToolStripBorder(FormsToolStripRenderEventArgs e)
+        {
+            using var pen = new DrawingPen(palette.Border);
+            var bounds = new DrawingRectangle(0, 0, e.AffectedBounds.Width - 1, e.AffectedBounds.Height - 1);
+            e.Graphics.DrawRectangle(pen, bounds);
+        }
+
+        protected override void OnRenderMenuItemBackground(FormsToolStripItemRenderEventArgs e)
+        {
+            var bounds = new DrawingRectangle(2, 1, e.Item.Width - 4, e.Item.Height - 2);
+            using var brush = new DrawingSolidBrush(e.Item.Selected ? palette.Hover : palette.Background);
+            e.Graphics.FillRectangle(brush, bounds);
+        }
+
+        protected override void OnRenderSeparator(FormsToolStripSeparatorRenderEventArgs e)
+        {
+            var y = e.Item.Height / 2;
+            using var pen = new DrawingPen(palette.Separator);
+            e.Graphics.DrawLine(pen, 8, y, e.Item.Width - 8, y);
+        }
+
+        protected override void OnRenderItemText(FormsToolStripItemTextRenderEventArgs e)
+        {
+            e.TextColor = palette.Text;
+            base.OnRenderItemText(e);
+        }
+    }
 }

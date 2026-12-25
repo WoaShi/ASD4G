@@ -5,6 +5,7 @@ using Microsoft.Win32;
 using ASD4G.Infrastructure;
 using ASD4G.Models;
 using ASD4G.Services;
+using Application = System.Windows.Application;
 using Brush = System.Windows.Media.Brush;
 using BrushConverter = System.Windows.Media.BrushConverter;
 using OpenFileDialog = Microsoft.Win32.OpenFileDialog;
@@ -14,10 +15,15 @@ namespace ASD4G.ViewModels;
 
 public sealed class MainViewModel : ObservableObject, IDisposable
 {
-    private static readonly Brush AccentBrush = CreateBrush("#2563EB");
-    private static readonly Brush SuccessBrush = CreateBrush("#15803D");
-    private static readonly Brush WarningBrush = CreateBrush("#B45309");
-    private static readonly Brush ErrorBrush = CreateBrush("#B42318");
+    private const string AccentBrushResourceKey = "AccentTextFillColorPrimaryBrush";
+    private const string SuccessBrushResourceKey = "SystemFillColorSuccessBrush";
+    private const string WarningBrushResourceKey = "SystemFillColorCautionBrush";
+    private const string ErrorBrushResourceKey = "SystemFillColorCriticalBrush";
+
+    private static readonly Brush AccentFallbackBrush = CreateBrush("#2563EB");
+    private static readonly Brush SuccessFallbackBrush = CreateBrush("#15803D");
+    private static readonly Brush WarningFallbackBrush = CreateBrush("#B45309");
+    private static readonly Brush ErrorFallbackBrush = CreateBrush("#B42318");
 
     private readonly AppSettings _settings;
     private readonly SettingsService _settingsService;
@@ -52,7 +58,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private string _currentResolutionText = string.Empty;
     private string _originalResolutionText = string.Empty;
     private string _resolutionAvailabilityText = string.Empty;
-    private Brush _resolutionAvailabilityBrush = WarningBrush;
+    private bool _isTargetResolutionSupported;
 
     public MainViewModel(
         AppSettings settings,
@@ -116,6 +122,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         }
 
         _localizationService.LanguageChanged += OnLanguageChanged;
+        SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
 
         RefreshState();
         _ = RefreshDisplaySnapshotAsync();
@@ -284,13 +291,21 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     public string ResolutionAvailabilityText => _resolutionAvailabilityText;
 
+    public bool IsTargetResolutionSupported => _isTargetResolutionSupported;
+
     public string StatusMessage => _localizationService.TranslateFormat(_statusMessageKey, _statusMessageArgs);
 
-    public Brush MonitorStateBrush => _isMonitoringEnabled ? AccentBrush : ErrorBrush;
+    public Brush MonitorStateBrush => _isMonitoringEnabled
+        ? ResolveThemeBrush(AccentBrushResourceKey, AccentFallbackBrush)
+        : ResolveThemeBrush(ErrorBrushResourceKey, ErrorFallbackBrush);
 
-    public Brush ScaleStateBrush => _displayScalingService.IsScalingApplied ? SuccessBrush : WarningBrush;
+    public Brush ScaleStateBrush => _displayScalingService.IsScalingApplied
+        ? ResolveThemeBrush(SuccessBrushResourceKey, SuccessFallbackBrush)
+        : ResolveThemeBrush(WarningBrushResourceKey, WarningFallbackBrush);
 
-    public Brush ResolutionAvailabilityBrush => _resolutionAvailabilityBrush;
+    public Brush ResolutionAvailabilityBrush => _isTargetResolutionSupported
+        ? ResolveThemeBrush(SuccessBrushResourceKey, SuccessFallbackBrush)
+        : ResolveThemeBrush(WarningBrushResourceKey, WarningFallbackBrush);
 
     public void Dispose()
     {
@@ -304,6 +319,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         _processMonitorService.ActiveProcessesChanged -= OnActiveProcessesChanged;
         _processMonitorService.Dispose();
         _localizationService.LanguageChanged -= OnLanguageChanged;
+        SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
 
         foreach (var targetProgram in TargetPrograms)
         {
@@ -740,6 +756,32 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         _ = RefreshDisplaySnapshotAsync();
     }
 
+    private void OnUserPreferenceChanged(object? sender, UserPreferenceChangedEventArgs e)
+    {
+        if (_isDisposed || e.Category is not (
+                UserPreferenceCategory.Color or
+                UserPreferenceCategory.General or
+                UserPreferenceCategory.VisualStyle or
+                UserPreferenceCategory.Window))
+        {
+            return;
+        }
+
+        _dispatcher.BeginInvoke(
+            DispatcherPriority.ApplicationIdle,
+            new Action(() =>
+            {
+                if (_isDisposed)
+                {
+                    return;
+                }
+
+                OnPropertyChanged(nameof(MonitorStateBrush));
+                OnPropertyChanged(nameof(ScaleStateBrush));
+                OnPropertyChanged(nameof(ResolutionAvailabilityBrush));
+            }));
+    }
+
     private void PersistTargetPrograms()
     {
         _settings.TargetProgramSettings = BuildTargetProgramSettingsSnapshot();
@@ -778,13 +820,14 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             {
                 _currentResolutionText = FormatDisplayMode(snapshot.CurrentMode);
                 _originalResolutionText = FormatDisplayMode(snapshot.OriginalMode);
+                _isTargetResolutionSupported = snapshot.IsSupported;
                 _resolutionAvailabilityText = Translate(snapshot.IsSupported
                     ? "Status.TargetResolutionSupported"
                     : "Status.TargetResolutionUnsupported");
-                _resolutionAvailabilityBrush = snapshot.IsSupported ? SuccessBrush : WarningBrush;
 
                 OnPropertyChanged(nameof(CurrentResolutionText));
                 OnPropertyChanged(nameof(OriginalResolutionText));
+                OnPropertyChanged(nameof(IsTargetResolutionSupported));
                 OnPropertyChanged(nameof(ResolutionAvailabilityText));
                 OnPropertyChanged(nameof(ResolutionAvailabilityBrush));
                 OnPropertyChanged(nameof(TargetResolutionText));
@@ -853,6 +896,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(AutoStartStateText));
         OnPropertyChanged(nameof(SelectedLanguageText));
         OnPropertyChanged(nameof(ResolutionAvailabilityText));
+        OnPropertyChanged(nameof(IsTargetResolutionSupported));
         OnPropertyChanged(nameof(StatusMessage));
         OnPropertyChanged(nameof(MonitorStateBrush));
         OnPropertyChanged(nameof(ScaleStateBrush));
@@ -894,6 +938,11 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         return mode is null
             ? Translate("Status.Unknown")
             : $"{mode.Width} x {mode.Height} @ {mode.DisplayFrequency}Hz";
+    }
+
+    private static Brush ResolveThemeBrush(string resourceKey, Brush fallbackBrush)
+    {
+        return Application.Current?.TryFindResource(resourceKey) as Brush ?? fallbackBrush;
     }
 
     private static Brush CreateBrush(string colorCode)
